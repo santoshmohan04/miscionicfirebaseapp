@@ -19,7 +19,7 @@ The app has a solid foundation: standalone/lazy-loaded routes, Angular signals, 
 
 `build:prod` invokes Angular directly, while the local `saf-file-ops` package must first be built to generate its `dist` entry points. The Android build scripts call `build:prod`, so a clean build can fail with `Could not resolve "saf-file-ops"`.
 
-Running `npm run prepare:plugins` before `npm run build:prod` allowed the production web build to succeed. Make plugin preparation part of the production build lifecycle, or route all production and Android builds through a single command that does so.
+Running `npm run prepare:plugins` before `npm run build:prod` allowed the production web build to succeed. The `prebuild:prod` lifecycle script now prepares the plugin automatically before production and Android builds. Install the root and `saf-file-ops` dependencies before building.
 
 References: [package.json](./package.json)
 

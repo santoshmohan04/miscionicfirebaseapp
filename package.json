@@ -13,6 +13,7 @@
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
     "lint": "ng lint",
+    "prebuild:prod": "npm run prepare:plugins",
     "build:prod": "ng build --configuration production",
     "build:android:debug": "npm run build:prod && npx cap sync android && cd android && gradlew.bat assembleDebug",
     "build:android:release": "npm run build:prod && npx cap sync android && cd android && gradlew.bat assembleRelease",
