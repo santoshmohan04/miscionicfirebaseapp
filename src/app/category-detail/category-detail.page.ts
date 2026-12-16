@@ -269,7 +269,7 @@ export class CategoryDetailPage implements OnInit {
       );
     } catch (error) {
       console.error('Error loading files:', error);
-      this.errorMessage.set('Failed to load files: ' + (error as any).message);
+      this.errorMessage.set('Failed to load files: ' + this.errorText(error));
       this.files.set([]);
     } finally {
       this.loading.set(false);

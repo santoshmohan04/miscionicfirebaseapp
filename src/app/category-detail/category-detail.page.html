@@ -42,7 +42,7 @@
       <ion-icon [name]="categoryIcon()"></ion-icon>
     </div>
     <h2>{{ categoryName() }}</h2>
-    <div class="header-stats">
+    <div class="header-stats" *ngIf="!errorMessage()">
       <span class="stat">{{ files().length }} {{ files().length === 1 ? 'file' : 'files' }}</span>
       <span class="separator">•</span>
       <span class="stat">{{ formatBytes(totalSize()) }}</span>
@@ -121,8 +121,17 @@
     </ion-button>
   </div>
 
+  <div *ngIf="!loading() && hasPermission() && errorMessage()" class="error-state query-error-state">
+    <h2>Unable to load {{ categoryName() }}</h2>
+    <p role="alert">{{ errorMessage() }}</p>
+    <ion-button (click)="loadFiles()" expand="block" class="retry-button" shape="round">
+      <ion-icon name="refresh-outline" slot="start"></ion-icon>
+      Retry
+    </ion-button>
+  </div>
+
   <!-- Empty State -->
-  <div *ngIf="!loading() && hasPermission() && files().length === 0" class="empty-state">
+  <div *ngIf="!loading() && hasPermission() && !errorMessage() && files().length === 0" class="empty-state">
     <div class="empty-animation">
       <div class="empty-icon-wrapper">
         <ion-icon [name]="categoryIcon()" class="main-icon"></ion-icon>

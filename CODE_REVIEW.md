@@ -35,6 +35,8 @@ References: [AndroidManifest.xml](./android/app/src/main/AndroidManifest.xml), [
 
 When a category query fails, `loadFiles()` clears the files array and sets an error message. The template does not display that message; with permission still granted, the empty-state condition can instead show “No [category]”. Distinguish query errors from a successful empty result and provide a retry action.
 
+**Follow-up:** The category page now displays query errors with a retry action and reserves the empty state for successful queries with no files.
+
 References: [category-detail.page.ts](./src/app/category-detail/category-detail.page.ts), [category-detail.page.html](./src/app/category-detail/category-detail.page.html)
 
 ### Large-library performance — high priority
