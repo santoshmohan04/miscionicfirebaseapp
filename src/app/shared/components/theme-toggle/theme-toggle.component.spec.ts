@@ -1,4 +1,4 @@
-import { PopoverController } from '@ionic/angular/standalone';
+import { PopoverController } from '@ionic/angular';
 import { ThemeService } from '../../../core/services/theme.service';
 import { ThemeToggleComponent } from './theme-toggle.component';
 

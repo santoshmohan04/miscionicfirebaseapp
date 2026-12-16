@@ -1,7 +1,24 @@
-import { Component, OnInit, OnDestroy, signal, computed } from '@angular/core';
+import {
+  Component,
+  OnInit,
+  OnDestroy,
+  signal,
+  computed,
+  ChangeDetectionStrategy,
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { IonicModule } from '@ionic/angular';
-import { PopoverController } from '@ionic/angular/standalone';
+import {
+  IonHeader,
+  IonToolbar,
+  IonTitle,
+  IonButtons,
+  IonButton,
+  IonIcon,
+  IonContent,
+  IonRefresher,
+  IonRefresherContent,
+  PopoverController,
+} from '@ionic/angular';
 import { RouterModule } from '@angular/router';
 import { App } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
@@ -29,7 +46,7 @@ import {
   document as documentIcon,
   sunnyOutline,
   moonOutline,
-  contrastOutline
+  contrastOutline,
 } from 'ionicons/icons';
 
 @Component({
@@ -37,7 +54,22 @@ import {
   templateUrl: './dashboard.page.html',
   styleUrls: ['./dashboard.page.scss'],
   standalone: true,
-  imports: [CommonModule, IonicModule, RouterModule, CircularProgressComponent, StorageCardComponent]
+  changeDetection: ChangeDetectionStrategy.Eager,
+  imports: [
+    CommonModule,
+    RouterModule,
+    IonHeader,
+    IonToolbar,
+    IonTitle,
+    IonButtons,
+    IonButton,
+    IonIcon,
+    IonContent,
+    IonRefresher,
+    IonRefresherContent,
+    CircularProgressComponent,
+    StorageCardComponent,
+  ],
 })
 export class DashboardPage implements OnInit, OnDestroy {
   // Using Angular Signals for automatic change detection
@@ -46,12 +78,12 @@ export class DashboardPage implements OnInit, OnDestroy {
   loading = signal(true);
   error = signal(false);
   contentLoaded = signal(false);
-  
+
   private appStateListener?: PluginListenerHandle;
 
   constructor(
     private popoverController: PopoverController,
-    private themeService: ThemeService
+    private themeService: ThemeService,
   ) {
     // Register inside constructor to prevent Vite from tree-shaking it in production builds
     addIcons({
@@ -70,14 +102,14 @@ export class DashboardPage implements OnInit, OnDestroy {
       document: documentIcon,
       'sunny-outline': sunnyOutline,
       'moon-outline': moonOutline,
-      'contrast-outline': contrastOutline
+      'contrast-outline': contrastOutline,
     });
   }
 
   ngOnInit() {
     this.setupAppStateListener();
     this.loadStats();
-    
+
     // Safety timeout
     setTimeout(() => {
       if (this.loading() && !this.stats()) {
@@ -98,7 +130,9 @@ export class DashboardPage implements OnInit, OnDestroy {
 
   private setupAppStateListener() {
     if (!Capacitor.isPluginAvailable('App')) {
-      console.warn('App plugin is not available; skipping app resume listener in Dashboard.');
+      console.warn(
+        'App plugin is not available; skipping app resume listener in Dashboard.',
+      );
       return;
     }
 
@@ -108,7 +142,7 @@ export class DashboardPage implements OnInit, OnDestroy {
         console.log('App resumed, reloading stats...');
         await this.loadStats();
       }
-    }).then(listener => {
+    }).then((listener) => {
       this.appStateListener = listener;
     });
   }
@@ -118,7 +152,7 @@ export class DashboardPage implements OnInit, OnDestroy {
       this.loading.set(true);
       this.error.set(false);
       this.contentLoaded.set(false);
-      
+
       // Check permissions first
       try {
         const permStatus = await StorageStats.checkStoragePermission();
@@ -133,24 +167,24 @@ export class DashboardPage implements OnInit, OnDestroy {
         this.loading.set(false);
         return;
       }
-      
+
       const result = await StorageStats.getStatistics();
-      
+
       // Update signals - this triggers automatic change detection!
       this.stats.set(result);
       this.loading.set(false);
-      
+
       setTimeout(() => {
         this.contentLoaded.set(true);
       }, 100);
-      
+
       // Trigger haptic feedback on successful load
       try {
         await Haptics.impact({ style: ImpactStyle.Light });
       } catch (e) {
         // Haptics not available
       }
-      
+
       // Load largest files asynchronously without blocking UI
       this.loadLargestFilesAsync();
     } catch (e) {
@@ -230,7 +264,7 @@ export class DashboardPage implements OnInit, OnDestroy {
         count: stats.imagesCount || 0,
         gradient: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
         color: '#667eea',
-        route: '/category/images'
+        route: '/category/images',
       },
       {
         name: 'Videos',
@@ -239,7 +273,7 @@ export class DashboardPage implements OnInit, OnDestroy {
         count: stats.videosCount || 0,
         gradient: 'linear-gradient(135deg, #f093fb 0%, #f5576c 100%)',
         color: '#f093fb',
-        route: '/category/videos'
+        route: '/category/videos',
       },
       {
         name: 'Audio',
@@ -248,7 +282,7 @@ export class DashboardPage implements OnInit, OnDestroy {
         count: stats.audioCount || 0,
         gradient: 'linear-gradient(135deg, #4facfe 0%, #00f2fe 100%)',
         color: '#4facfe',
-        route: '/category/audio'
+        route: '/category/audio',
       },
       {
         name: 'Downloads',
@@ -257,8 +291,8 @@ export class DashboardPage implements OnInit, OnDestroy {
         count: stats.documentsCount || 0,
         gradient: 'linear-gradient(135deg, #fa709a 0%, #fee140 100%)',
         color: '#fa709a',
-        route: '/category/downloads'
-      }
+        route: '/category/downloads',
+      },
     ];
   });
 
@@ -270,7 +304,7 @@ export class DashboardPage implements OnInit, OnDestroy {
         event: event,
         translucent: true,
         showBackdrop: true,
-        cssClass: 'theme-popover'
+        cssClass: 'theme-popover',
       });
       console.log('[Dashboard] Popover created. Presenting...');
       await popover.present();
@@ -295,56 +329,69 @@ export class DashboardPage implements OnInit, OnDestroy {
   recommendations = computed(() => {
     const stats = this.stats();
     if (!stats) return [];
-    
+
     const recs = [];
     const usagePercent = this.usagePercentage();
-    
+
     // Storage warning
     if (usagePercent > 90) {
       recs.push({
         icon: warning,
         color: 'danger',
         title: 'Storage Almost Full',
-        description: 'Your storage is ' + usagePercent + '% full. Consider cleaning up large files.',
-        action: 'Review Large Files'
+        description:
+          'Your storage is ' +
+          usagePercent +
+          '% full. Consider cleaning up large files.',
+        action: 'Review Large Files',
       });
     } else if (usagePercent > 75) {
       recs.push({
         icon: informationCircle,
         color: 'warning',
         title: 'Storage Running Low',
-        description: 'You\'ve used ' + usagePercent + '% of your storage. Keep an eye on large files.',
-        action: 'Manage Storage'
+        description:
+          "You've used " +
+          usagePercent +
+          '% of your storage. Keep an eye on large files.',
+        action: 'Manage Storage',
       });
     }
-    
+
     // Large category recommendations
     const categories = this.categories();
-    const largestCategory = categories.reduce((prev, current) => 
-      prev.size > current.size ? prev : current
+    const largestCategory = categories.reduce((prev, current) =>
+      prev.size > current.size ? prev : current,
     );
-    
+
     if (largestCategory && largestCategory.size > stats.totalSpace * 0.3) {
       recs.push({
         icon: albums,
         color: 'primary',
         title: largestCategory.name + ' Taking Up Space',
-        description: largestCategory.name + ' occupy ' + this.formatBytes(largestCategory.size) + '. Review and delete unwanted files.',
-        action: 'Browse ' + largestCategory.name
+        description:
+          largestCategory.name +
+          ' occupy ' +
+          this.formatBytes(largestCategory.size) +
+          '. Review and delete unwanted files.',
+        action: 'Browse ' + largestCategory.name,
       });
     }
-    
+
     // Free space available
     if (usagePercent < 50) {
       recs.push({
         icon: checkmarkCircle,
         color: 'success',
         title: 'Storage Looks Good',
-        description: 'You have ' + this.formatBytes(stats.freeSpace) + ' of free space available.',
-        action: 'Keep It Up'
+        description:
+          'You have ' +
+          this.formatBytes(stats.freeSpace) +
+          ' of free space available.',
+        action: 'Keep It Up',
       });
     }
-    
+
     return recs;
   });
 
@@ -357,20 +404,20 @@ export class DashboardPage implements OnInit, OnDestroy {
 
   getCategoryName(category: string): string {
     const names: any = {
-      'image': 'Images',
-      'video': 'Videos',
-      'audio': 'Audio',
-      'document': 'Downloads'
+      image: 'Images',
+      video: 'Videos',
+      audio: 'Audio',
+      document: 'Downloads',
     };
     return names[category] || 'Files';
   }
 
   getCategoryRoute(category: string): string {
     const routes: any = {
-      'image': '/category/images',
-      'video': '/category/videos',
-      'audio': '/category/audio',
-      'document': '/category/downloads'
+      image: '/category/images',
+      video: '/category/videos',
+      audio: '/category/audio',
+      document: '/category/downloads',
     };
     return routes[category] || '/explorer';
   }

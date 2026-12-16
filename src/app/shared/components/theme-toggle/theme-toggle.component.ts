@@ -1,17 +1,24 @@
-import { Component } from '@angular/core';
+import { Component, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { IonButton, IonIcon, IonItem, PopoverController } from '@ionic/angular/standalone';
+import { IonButton, IonIcon, IonItem, PopoverController } from '@ionic/angular';
 import { ThemeService, ThemeMode } from '../../../core/services/theme.service';
 import { Haptics, ImpactStyle } from '@capacitor/haptics';
 import { addIcons } from 'ionicons';
-import { sunnyOutline, moonOutline, contrastOutline, checkmarkCircle, closeOutline } from 'ionicons/icons';
+import {
+  sunnyOutline,
+  moonOutline,
+  contrastOutline,
+  checkmarkCircle,
+  closeOutline,
+} from 'ionicons/icons';
 
 @Component({
   selector: 'app-theme-toggle',
   templateUrl: './theme-toggle.component.html',
   styleUrls: ['./theme-toggle.component.scss'],
   standalone: true,
-  imports: [CommonModule, IonButton, IonIcon, IonItem]
+  changeDetection: ChangeDetectionStrategy.Eager,
+  imports: [CommonModule, IonButton, IonIcon, IonItem],
 })
 export class ThemeToggleComponent {
   readonly themeOptions: ThemeMode[] = ['light', 'dark', 'auto'];
@@ -19,14 +26,14 @@ export class ThemeToggleComponent {
 
   constructor(
     private themeService: ThemeService,
-    private popoverController: PopoverController
+    private popoverController: PopoverController,
   ) {
     addIcons({
       'sunny-outline': sunnyOutline,
       'moon-outline': moonOutline,
       'contrast-outline': contrastOutline,
       'checkmark-circle': checkmarkCircle,
-      'close-outline': closeOutline
+      'close-outline': closeOutline,
     });
   }
 
@@ -34,7 +41,7 @@ export class ThemeToggleComponent {
     void Haptics.impact({ style: ImpactStyle.Light }).catch((error) => {
       console.warn('Haptics impact failed', error);
     });
-    
+
     await this.themeService.setTheme(mode);
     await this.popoverController.dismiss();
   }

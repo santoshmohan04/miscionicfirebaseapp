@@ -1,5 +1,15 @@
-import { Component, OnInit, OnDestroy } from '@angular/core';
-import { IonApp, IonRouterOutlet, AlertController, Platform } from '@ionic/angular/standalone';
+import {
+  Component,
+  OnInit,
+  OnDestroy,
+  ChangeDetectionStrategy,
+} from '@angular/core';
+import {
+  IonApp,
+  IonRouterOutlet,
+  AlertController,
+  Platform,
+} from '@ionic/angular';
 import { Capacitor } from '@capacitor/core';
 import { StatusBar } from '@capacitor/status-bar';
 import { Filesystem } from '@capacitor/filesystem';
@@ -11,11 +21,12 @@ import { Subscription } from 'rxjs';
 import { registerIcons } from './icons';
 
 @Component({
-    selector: 'app-root',
-    templateUrl: 'app.component.html',
-    styleUrls: ['app.component.scss'],
-    standalone: true,
-    imports: [IonApp, IonRouterOutlet]
+  selector: 'app-root',
+  templateUrl: 'app.component.html',
+  styleUrls: ['app.component.scss'],
+  standalone: true,
+  changeDetection: ChangeDetectionStrategy.Eager,
+  imports: [IonApp, IonRouterOutlet],
 })
 export class AppComponent implements OnInit, OnDestroy {
   private backButtonSub?: Subscription;
@@ -24,7 +35,7 @@ export class AppComponent implements OnInit, OnDestroy {
     private alertController: AlertController,
     private router: Router,
     private themeService: ThemeService,
-    private platform: Platform
+    private platform: Platform,
   ) {
     // Theme service is auto-initialized via constructor
     registerIcons();
@@ -52,17 +63,23 @@ export class AppComponent implements OnInit, OnDestroy {
 
   private setupBackButtonHandler() {
     // Handle Android hardware back button using Ionic's Platform service
-    this.backButtonSub = this.platform.backButton.subscribeWithPriority(10, (processNextHandler) => {
-      console.log('Hardware back button pressed, current URL:', this.router.url);
-      
-      // Check if we are on the dashboard/root page
-      if (this.router.url === '/dashboard' || this.router.url === '/') {
-        this.showExitConfirmation();
-      } else {
-        // Let Ionic safely handle popping the page or closing open overlays
-        processNextHandler();
-      }
-    });
+    this.backButtonSub = this.platform.backButton.subscribeWithPriority(
+      10,
+      (processNextHandler) => {
+        console.log(
+          'Hardware back button pressed, current URL:',
+          this.router.url,
+        );
+
+        // Check if we are on the dashboard/root page
+        if (this.router.url === '/dashboard' || this.router.url === '/') {
+          this.showExitConfirmation();
+        } else {
+          // Let Ionic safely handle popping the page or closing open overlays
+          processNextHandler();
+        }
+      },
+    );
   }
 
   private async showExitConfirmation() {
@@ -72,15 +89,15 @@ export class AppComponent implements OnInit, OnDestroy {
       buttons: [
         {
           text: 'Cancel',
-          role: 'cancel'
+          role: 'cancel',
         },
         {
           text: 'Exit',
           handler: () => {
             App.exitApp();
-          }
-        }
-      ]
+          },
+        },
+      ],
     });
     await alert.present();
   }
@@ -104,7 +121,8 @@ export class AppComponent implements OnInit, OnDestroy {
   private async showPermissionDialog() {
     const alert = await this.alertController.create({
       header: 'Storage Permission Required',
-      message: 'This file manager app requires storage access to browse and manage your files. You will be redirected to settings to grant this permission.',
+      message:
+        'This file manager app requires storage access to browse and manage your files. You will be redirected to settings to grant this permission.',
       backdropDismiss: false,
       buttons: [
         {
@@ -112,15 +130,15 @@ export class AppComponent implements OnInit, OnDestroy {
           role: 'cancel',
           handler: () => {
             this.showPermissionDeniedWarning();
-          }
+          },
         },
         {
           text: 'Grant Permission',
           handler: async () => {
             await this.requestStoragePermission();
-          }
-        }
-      ]
+          },
+        },
+      ],
     });
     await alert.present();
   }
@@ -157,7 +175,7 @@ export class AppComponent implements OnInit, OnDestroy {
     const alert = await this.alertController.create({
       header: 'Permission Granted',
       message: 'You can now browse and manage your files.',
-      buttons: ['OK']
+      buttons: ['OK'],
     });
     await alert.present();
   }
@@ -165,19 +183,20 @@ export class AppComponent implements OnInit, OnDestroy {
   private async showPermissionDeniedWarning() {
     const alert = await this.alertController.create({
       header: 'Limited Functionality',
-      message: 'Without storage permission, this app cannot access your files. You can grant permission later from app settings.',
+      message:
+        'Without storage permission, this app cannot access your files. You can grant permission later from app settings.',
       buttons: [
         {
           text: 'Dismiss',
-          role: 'cancel'
+          role: 'cancel',
         },
         {
           text: 'Open Settings',
           handler: async () => {
             await this.requestStoragePermission();
-          }
-        }
-      ]
+          },
+        },
+      ],
     });
     await alert.present();
   }

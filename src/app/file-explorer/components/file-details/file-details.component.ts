@@ -11,7 +11,7 @@ import {
   IonList,
   IonButton,
   ModalController,
-} from '@ionic/angular/standalone';
+} from '@ionic/angular';
 import { FileItem } from '../../models/explorer-model';
 
 @Component({

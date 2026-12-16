@@ -1,5 +1,5 @@
 import { ActivatedRoute } from '@angular/router';
-import { AlertController, ToastController } from '@ionic/angular/standalone';
+import { AlertController, ToastController } from '@ionic/angular';
 import { SafFileOps } from 'saf-file-ops';
 import { FilesystemService } from '../core/services/filesystem.service';
 import { CategoryDetailPage } from './category-detail.page';
