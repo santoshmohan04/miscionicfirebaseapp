@@ -1,0 +1,86 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - '**'
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    name: Web validation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24.15.0'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            saf-file-ops/package-lock.json
+      - name: Install dependencies
+        run: |
+          npm ci --no-audit --registry=https://registry.npmjs.org
+          npm --prefix saf-file-ops ci --no-audit --registry=https://registry.npmjs.org
+      - name: Build local plugin
+        run: npm --prefix saf-file-ops run build
+      - name: Audit production dependencies
+        run: |
+          npm audit --omit=dev --registry=https://registry.npmjs.org
+          npm --prefix saf-file-ops audit --omit=dev --registry=https://registry.npmjs.org
+      - name: Lint
+        run: npm run lint
+      - name: Unit tests
+        run: npm test -- --watch=false --browsers=ChromeHeadless
+      - name: Production web build
+        run: npm run build:prod
+
+  android:
+    name: Android debug build
+    needs: web
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24.15.0'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            saf-file-ops/package-lock.json
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
+        with:
+          packages: platform-tools
+      - name: Install Android SDK
+        run: sdkmanager "platforms;android-36" "build-tools;35.0.0"
+      - name: Install dependencies and build web assets
+        run: |
+          npm ci --no-audit --registry=https://registry.npmjs.org
+          npm --prefix saf-file-ops ci --no-audit --registry=https://registry.npmjs.org
+          npm run build:prod
+          npx cap sync android
+      - name: Assemble debug APK
+        working-directory: android
+        run: bash ./gradlew --no-daemon assembleDebug
+      - name: Upload debug APK
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: debug-android-${{ github.run_id }}-${{ github.run_attempt }}
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7

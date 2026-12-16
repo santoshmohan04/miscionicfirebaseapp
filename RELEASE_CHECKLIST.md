@@ -4,6 +4,19 @@ Use this checklist before releasing any Android build to Google Play Store or Fi
 
 > Firebase and Play publishing are release/distribution workflows, not the core app architecture. The product still functions as a local Android file manager using SAF and Capacitor.
 
+## GitHub Actions release
+
+The `CI` workflow validates pull requests and branch pushes, including a debug APK build after the web checks pass. The separate `Signed Android release` workflow runs on `v*` tag pushes or manual dispatch and requires the same validation before signing.
+
+Configure the repository secrets and `FIREBASE_TESTER_GROUPS` variable listed in [CI_CD_IMPLEMENTATION_REPORT.md](./CI_CD_IMPLEMENTATION_REPORT.md). A tag run builds and verifies both the APK and AAB, uploads them as workflow artifacts, and distributes the signed APK to Firebase. A manual run builds and uploads the signed artifacts but does not publish to Firebase. Missing signing inputs fail the run; there is no unsigned-release fallback.
+
+1. Resolve the known failing tests and require the CI checks in branch protection.
+2. Verify release metadata, approvals, and the Firebase tester group aliases.
+3. Push a protected `v*` tag, or manually run `Signed Android release` for the intended ref.
+4. Confirm the workflow succeeds and download its signed artifacts. Upload the AAB to Play only after the remaining checks below.
+
+The pipeline has not yet been verified on GitHub with real signing credentials; see the report for the current validation status and outstanding Android/device checks.
+
 ## 📋 Pre-Release Verification (2-3 Days Before)
 
 ### Code Quality
@@ -92,8 +105,8 @@ npm run build:android:bundle
 
 ### APK Verification
 ```bash
-# Check APK signature
-jarsigner -verify -verbose android/app/build/outputs/apk/release/app-release.apk
+# Check APK signature using the Android SDK build tools
+apksigner verify --print-certs android/app/build/outputs/apk/release/app-release.apk
 
 # Check APK contents
 unzip -l android/app/build/outputs/apk/release/app-release.apk | head -20
@@ -172,13 +185,12 @@ adb logcat | grep -i "miscioni\|crash\|exception\|error"
 
 ### Firebase App Distribution (Testing Release)
 ```bash
-npm run build:android:release
-
+# Use a signed, verified release APK and application-default service-account credentials.
 firebase appdistribution:distribute \
   android/app/build/outputs/apk/release/app-release.apk \
-  --app=com.miscioni.filemanager \
+  --app="$FIREBASE_APP_ID" \
   --release-notes="Version 1.1: Bug fixes and performance improvements" \
-  --test-groups="internal-testers"
+  --groups="$FIREBASE_TESTER_GROUPS"
 ```
 - [ ] APK uploaded successfully
 - [ ] Testers received notification emails

@@ -1,0 +1,174 @@
+name: Signed Android release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    name: Check release inputs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check required secrets and variables
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEYSTORE_ALIAS: ${{ secrets.KEYSTORE_ALIAS }}
+          KEYSTORE_ALIAS_PASSWORD: ${{ secrets.KEYSTORE_ALIAS_PASSWORD }}
+          FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          FIREBASE_TESTER_GROUPS: ${{ vars.FIREBASE_TESTER_GROUPS }}
+        run: |
+          set -euo pipefail
+          for name in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEYSTORE_ALIAS KEYSTORE_ALIAS_PASSWORD; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Missing required signing secret: $name"
+              exit 1
+            fi
+          done
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            for name in FIREBASE_APP_ID FIREBASE_SERVICE_ACCOUNT_JSON FIREBASE_TESTER_GROUPS; do
+              if [[ -z "${!name}" ]]; then
+                echo "::error::Missing required Firebase input: $name"
+                exit 1
+              fi
+            done
+          fi
+  validate:
+    name: Validate release commit
+    needs: preflight
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    name: Build and publish signed artifacts
+    needs: validate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24.15.0'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            saf-file-ops/package-lock.json
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
+        with:
+          packages: platform-tools
+      - name: Check for conflicting local signing configuration
+        run: |
+          if [[ -e android/signing.properties ]]; then
+            echo "::error::Unexpected signing.properties would override CI signing credentials"
+            exit 1
+          fi
+      - name: Install Android SDK
+        run: sdkmanager "platforms;android-36" "build-tools;35.0.0"
+      - name: Install dependencies and build web assets
+        run: |
+          npm ci --no-audit --registry=https://registry.npmjs.org
+          npm --prefix saf-file-ops ci --no-audit --registry=https://registry.npmjs.org
+          npm run build:prod
+          npx cap sync android
+      - name: Install Firebase CLI
+        if: github.event_name == 'push'
+        run: npm install --global --ignore-scripts firebase-tools@15.40.0 --registry=https://registry.npmjs.org
+      - name: Decode and validate signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEYSTORE_ALIAS: ${{ secrets.KEYSTORE_ALIAS }}
+        run: |
+          set -euo pipefail
+          if [[ -e android/signing.properties ]]; then
+            echo "::error::Unexpected signing.properties would override CI signing credentials"
+            exit 1
+          fi
+          umask 077
+          signing_dir="$(mktemp -d "$RUNNER_TEMP/signing.XXXXXX")"
+          KEYSTORE_PATH="$signing_dir/release.jks"
+          printf 'KEYSTORE_PATH=%s\n' "$KEYSTORE_PATH" >> "$GITHUB_ENV"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          test -s "$KEYSTORE_PATH"
+          keytool -list -keystore "$KEYSTORE_PATH" -storepass:env KEYSTORE_PASSWORD -alias "$KEYSTORE_ALIAS" > /dev/null
+      - name: Build signed APK and AAB
+        working-directory: android
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEYSTORE_ALIAS: ${{ secrets.KEYSTORE_ALIAS }}
+          KEYSTORE_ALIAS_PASSWORD: ${{ secrets.KEYSTORE_ALIAS_PASSWORD }}
+        run: bash ./gradlew --no-daemon assembleRelease bundleRelease
+      - name: Verify release signatures
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEYSTORE_ALIAS: ${{ secrets.KEYSTORE_ALIAS }}
+          LC_ALL: C
+        run: |
+          set -euo pipefail
+          apk=android/app/build/outputs/apk/release/app-release.apk
+          aab=android/app/build/outputs/bundle/release/app-release.aab
+          test -s "$apk"
+          test -s "$aab"
+          expected="$(keytool -list -v -keystore "$KEYSTORE_PATH" -storepass:env KEYSTORE_PASSWORD -alias "$KEYSTORE_ALIAS" | sed -n 's/^[[:space:]]*SHA256: //p' | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          actual_apk="$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | tr '[:upper:]' '[:lower:]')"
+          verification="$(jarsigner -verify "$aab")"
+          grep -Fq 'jar verified.' <<< "$verification"
+          if grep -Fq 'contains unsigned entries' <<< "$verification"; then
+            echo "::error::AAB contains unsigned entries"
+            exit 1
+          fi
+          actual_aab="$(keytool -printcert -jarfile "$aab" | sed -n 's/^[[:space:]]*SHA256: //p' | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          if [[ -z "$expected" || "$actual_apk" != "$expected" || "$actual_aab" != "$expected" ]]; then
+            echo "::error::Release artifact signing certificate does not match the configured key"
+            exit 1
+          fi
+          echo "APK and AAB signatures verified against the configured key."
+      - name: Upload signed APK and AAB
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: signed-android-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            android/app/build/outputs/apk/release/app-release.apk
+            android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 30
+      - name: Distribute signed APK to Firebase
+        if: github.event_name == 'push'
+        env:
+          FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          FIREBASE_TESTER_GROUPS: ${{ vars.FIREBASE_TESTER_GROUPS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          credentials="$(mktemp "$RUNNER_TEMP/firebase.XXXXXX")"
+          trap 'rm -f -- "$credentials"' EXIT
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT_JSON" > "$credentials"
+          export GOOGLE_APPLICATION_CREDENTIALS="$credentials"
+          firebase appdistribution:distribute android/app/build/outputs/apk/release/app-release.apk \
+            --app "$FIREBASE_APP_ID" \
+            --groups "$FIREBASE_TESTER_GROUPS" \
+            --release-notes "Release $GITHUB_REF_NAME ($GITHUB_SHA)"
+      - name: Remove temporary signing key
+        if: always()
+        run: |
+          if [[ -n "${KEYSTORE_PATH:-}" ]]; then
+            rm -f -- "$KEYSTORE_PATH"
+            rmdir -- "$(dirname "$KEYSTORE_PATH")"
+          fi
