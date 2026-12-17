@@ -1,7 +1,8 @@
-import { Injectable } from '@angular/core';
-import { SafFileOps } from 'saf-file-ops';
+import { Inject, Injectable, Optional } from '@angular/core';
+import { SafFileOps, SafFileOpsPlugin } from 'saf-file-ops';
 import { FileItem, FileType } from 'src/app/file-explorer/models/explorer-model';
-import StorageStats from 'src/app/plugins/storage-stats';
+import StorageStats, { StorageStatsPlugin } from 'src/app/plugins/storage-stats';
+import { SAF_FILE_OPS_PLUGIN, STORAGE_STATS_PLUGIN } from '../tokens/native-plugins';
 
 export interface SafRoot {
   uri: string;
@@ -21,6 +22,12 @@ export class StorageAccessError extends Error {
 
 @Injectable({ providedIn: 'root' })
 export class FilesystemService {
+  constructor(
+    @Optional() @Inject(STORAGE_STATS_PLUGIN)
+    private readonly storageStats: Pick<StorageStatsPlugin, 'checkStoragePermission' | 'getFilesByCategory'> = StorageStats,
+    @Optional() @Inject(SAF_FILE_OPS_PLUGIN)
+    private readonly safFileOps: SafFileOpsPlugin = SafFileOps,
+  ) {}
   private readonly categoryMap: Record<string, string> = {
     pictures: 'images',
     image: 'images',
@@ -38,7 +45,7 @@ export class FilesystemService {
   async pickRootFolder(storageKey?: string): Promise<SafRoot> {
     try {
       console.log('Picking root folder...');
-      const root = await SafFileOps.pickRoot();
+      const root = await this.safFileOps.pickRoot();
       console.log('Root picked:', root);
 
       if (!root || !root.uri) {
@@ -76,7 +83,7 @@ export class FilesystemService {
   async getSavedRoot(storageKey?: string): Promise<SafRoot | null> {
     try {
       const key = storageKey || 'default';
-      const root = await SafFileOps.getPersistedRoot({ key });
+      const root = await this.safFileOps.getPersistedRoot({ key });
       console.log('Saved root for', key, ':', root);
 
       if (!root || !root.uri) {
@@ -94,7 +101,7 @@ export class FilesystemService {
   async persistRoot(uri: string, name: string, key?: string): Promise<void> {
     try {
       console.log('Persisting root:', uri, name, 'with key:', key || 'default');
-      await SafFileOps.persistRoot({ uri, name, key: key || 'default' });
+      await this.safFileOps.persistRoot({ uri, name, key: key || 'default' });
       console.log('Root persisted successfully');
     } catch (error) {
       console.error('Error persisting root:', error);
@@ -105,7 +112,7 @@ export class FilesystemService {
   async readSafFolder(uri: string): Promise<FileItem[]> {
     try {
       console.log('Reading SAF folder:', uri);
-      const res = await SafFileOps.listFolder({ uri });
+      const res = await this.safFileOps.listFolder({ uri });
       console.log('Folder contents:', res.items);
 
       return res.items.map((f: any) => ({
@@ -132,7 +139,7 @@ export class FilesystemService {
       console.log('Category:', category);
 
       try {
-        const permStatus = await StorageStats.checkStoragePermission();
+        const permStatus = await this.storageStats.checkStoragePermission();
         console.log('Permission status:', permStatus);
 
         if (!permStatus.granted) {
@@ -145,7 +152,7 @@ export class FilesystemService {
       }
 
       console.log('Calling StorageStats.getFilesByCategory...');
-      const result = await StorageStats.getFilesByCategory({ category: nativeCategory, limit: 10000 });
+      const result = await this.storageStats.getFilesByCategory({ category: nativeCategory, limit: 10000 });
       console.log('Native plugin result:', result);
       console.log('Files count:', result.files?.length || 0);
       return result.files ?? [];
@@ -228,7 +235,7 @@ export class FilesystemService {
   }
 
   async deleteSafItems(items: FileItem[]): Promise<void> {
-    await SafFileOps.deleteItems({
+    await this.safFileOps.deleteItems({
       items: items.map((i: FileItem) => ({
         uri: i.path,
         name: i.name,
@@ -237,7 +244,7 @@ export class FilesystemService {
   }
 
   async copySafItems(items: FileItem[], targetUri: string): Promise<void> {
-    await SafFileOps.copyItems({
+    await this.safFileOps.copyItems({
       targetUri,
       items: items.map((i: FileItem) => ({
         uri: i.path,
@@ -247,7 +254,7 @@ export class FilesystemService {
   }
 
   async moveSafItems(items: FileItem[], targetUri: string): Promise<void> {
-    await SafFileOps.moveItems({
+    await this.safFileOps.moveItems({
       targetUri,
       items: items.map((i: FileItem) => ({
         uri: i.path,

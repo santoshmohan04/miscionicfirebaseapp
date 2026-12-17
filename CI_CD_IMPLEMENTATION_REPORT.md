@@ -2,7 +2,7 @@
 
 **Branch:** `app-angular-upgrade`  
 **Date:** 2026-12-16  
-**Status:** Implemented; GitHub-hosted and Android release verification pending.
+**Status:** Implemented; local Android SDK/Gradle debug & release builds verified. GitHub-hosted workflow run and unit test fixes pending.
 
 ## Workflows
 
@@ -62,15 +62,16 @@ No signing configuration is accepted from `android/signing.properties` on CI. Th
 | `npm run build:prod` | Passed; two pre-existing component style-budget warnings |
 | `npm test -- --watch=false --browsers=ChromeHeadless` | **Failed: 7 of 22 tests**; same failures described in `TESTING_AUDIT.md` |
 | `npm exec -- cap sync android` | Passed; seven plugins detected |
-| Android Gradle debug/release build | Not run locally; per request, no local JDK/SDK execution |
-| GitHub Actions, signing verification, artifact upload and Firebase distribution | Not run; requires a GitHub-hosted run, configured secrets and passing tests |
+| Android Gradle debug build (`assembleDebug` with Java 21, SDK 36, Gradle 8.14.3, AGP 8.13.0) | Passed (`app-debug.apk`, 4,656,862 bytes) |
+| Android Gradle release build & signing verification (`assembleRelease`, `bundleRelease`, `apksigner`, `jarsigner` with temporary test keystore) | Passed (`app-release.apk` 1,437,610 bytes; `app-release.aab` 2,017,595 bytes; SHA-256 fingerprints matched) |
+| GitHub Actions, production secrets, artifact upload and Firebase distribution | Not run; requires a GitHub-hosted run, configured secrets and passing tests |
 
 The npm installs, audits, lint, production build, unit tests and Capacitor sync were performed before the request not to run a local Android toolchain. A temporary toolchain setup was stopped before JDK or SDK execution.
 
 ## Outstanding risks
 
 - Fix the seven pre-existing test failures without bypassing the gate. Until then neither a debug artifact nor a signed release will be produced by these workflows.
-- The modified Android toolchain and local plugin have not been compiled together. Verify `assembleDebug`, `assembleRelease`, and `bundleRelease` on GitHub Actions before claiming native compatibility. Exercise the resulting APK on supported devices.
+- The modified Android toolchain and local plugin (`saf-file-ops`) compiled together locally (`assembleDebug`, `assembleRelease`, and `bundleRelease` all succeeded). Exercise the resulting APK on supported devices and verify on GitHub Actions.
 - Exercise both manual and tag paths with a test keystore and a non-production Firebase project before using production credentials. Verify missing/invalid secrets fail, both artifacts match the intended key, and the Firebase target receives the APK.
 - Set protected-branch/tag policies and control workflow-dispatch permissions. A user who can alter a release workflow on a ref with access to repository secrets can expose those secrets.
 - Root full development `npm audit` has documented moderate Karma-chain findings; the configured production-only gate is not a full tooling audit.

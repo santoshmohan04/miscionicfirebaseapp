@@ -1,9 +1,14 @@
-import { Injectable } from '@angular/core';
+import { Inject, Injectable, Optional } from '@angular/core';
 import { Capacitor } from '@capacitor/core';
-import { Filesystem } from '@capacitor/filesystem';
+import { Filesystem, FilesystemPlugin } from '@capacitor/filesystem';
+import { FILESYSTEM_PLUGIN } from '../tokens/native-plugins';
 
 @Injectable({ providedIn: 'root' })
 export class StoragePermissionService {
+  constructor(
+    @Optional() @Inject(FILESYSTEM_PLUGIN)
+    private readonly filesystem: Pick<FilesystemPlugin, 'checkPermissions' | 'requestPermissions'> = Filesystem,
+  ) {}
 
   async check(): Promise<boolean> {
     if (Capacitor.getPlatform() !== 'android') return true;
@@ -13,7 +18,7 @@ export class StoragePermissionService {
     }
 
     try {
-      const status = await Filesystem.checkPermissions();
+      const status = await this.filesystem.checkPermissions();
       return status.publicStorage === 'granted';
     } catch (error) {
       console.warn('Filesystem permission check failed:', error);
@@ -29,7 +34,7 @@ export class StoragePermissionService {
     }
 
     try {
-      const status = await Filesystem.requestPermissions();
+      const status = await this.filesystem.requestPermissions();
       return status.publicStorage === 'granted';
     } catch (error) {
       console.warn('Filesystem permission request failed:', error);

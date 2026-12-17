@@ -4,6 +4,8 @@ import {
   signal,
   computed,
   ChangeDetectionStrategy,
+  Inject,
+  Optional,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, RouterModule } from '@angular/router';
@@ -35,8 +37,12 @@ import {
 import { Capacitor } from '@capacitor/core';
 import { Haptics, ImpactStyle } from '@capacitor/haptics';
 import { FilesystemService } from '../core/services/filesystem.service';
-import StorageStats from '../plugins/storage-stats';
-import { SafFileOps } from 'saf-file-ops';
+import StorageStats, { StorageStatsPlugin } from '../plugins/storage-stats';
+import { SafFileOps, SafFileOpsPlugin } from 'saf-file-ops';
+import {
+  SAF_FILE_OPS_PLUGIN,
+  STORAGE_STATS_PLUGIN,
+} from '../core/tokens/native-plugins';
 
 interface FileItem {
   id: string;
@@ -154,6 +160,18 @@ export class CategoryDetailPage implements OnInit {
     private filesystemService: FilesystemService,
     private toastCtrl: ToastController,
     private alertCtrl: AlertController,
+    @Optional()
+    @Inject(SAF_FILE_OPS_PLUGIN)
+    private readonly safFileOps: Pick<
+      SafFileOpsPlugin,
+      'renameMedia' | 'deleteMedia' | 'pickRoot' | 'listFolder' | 'transferMedia'
+    > = SafFileOps,
+    @Optional()
+    @Inject(STORAGE_STATS_PLUGIN)
+    private readonly storageStats: Pick<
+      StorageStatsPlugin,
+      'checkStoragePermission' | 'requestStoragePermission' | 'shareFiles'
+    > = StorageStats,
   ) {}
 
   async ngOnInit() {
@@ -176,7 +194,7 @@ export class CategoryDetailPage implements OnInit {
 
   async checkPermissions() {
     try {
-      const permStatus = await StorageStats.checkStoragePermission();
+      const permStatus = await this.storageStats.checkStoragePermission();
       console.log('Permission status:', permStatus);
       this.hasPermission.set(permStatus.granted);
 
@@ -195,7 +213,7 @@ export class CategoryDetailPage implements OnInit {
   async requestPermissions() {
     try {
       console.log('Requesting storage permissions...');
-      await StorageStats.requestStoragePermission();
+      await this.storageStats.requestStoragePermission();
       // After requesting, check again
       setTimeout(async () => {
         await this.checkPermissions();
@@ -454,7 +472,7 @@ export class CategoryDetailPage implements OnInit {
         throw new Error('Enter a valid file name.');
       if (newName === file.name) return;
       attempted = true;
-      await SafFileOps.renameMedia({ uri: file.uri, name: file.name, newName });
+      await this.safFileOps.renameMedia({ uri: file.uri, name: file.name, newName });
       await this.showOperationResult(
         'Rename complete',
         `Renamed ${file.name} to ${newName}.`,
@@ -484,7 +502,7 @@ export class CategoryDetailPage implements OnInit {
       for (const file of files) {
         attempted = true;
         try {
-          await SafFileOps.deleteMedia({ uri: file.uri, name: file.name });
+          await this.safFileOps.deleteMedia({ uri: file.uri, name: file.name });
           completed++;
         } catch (error) {
           throw new Error(`${file.name}: ${this.errorText(error)}`);
@@ -519,12 +537,12 @@ export class CategoryDetailPage implements OnInit {
       }
       let destination;
       try {
-        destination = await SafFileOps.pickRoot();
+        destination = await this.safFileOps.pickRoot();
       } catch (error) {
         if (this.errorText(error) === 'Picker cancelled') return;
         throw error;
       }
-      const { items } = await SafFileOps.listFolder({ uri: destination.uri });
+      const { items } = await this.safFileOps.listFolder({ uri: destination.uri });
       const collisions = files.filter((file) =>
         items.some((item) => item.name === file.name),
       );
@@ -541,7 +559,7 @@ export class CategoryDetailPage implements OnInit {
       for (const file of files) {
         attempted = true;
         try {
-          await SafFileOps.transferMedia({
+          await this.safFileOps.transferMedia({
             uri: file.uri,
             name: file.name,
             targetUri: destination.uri,
