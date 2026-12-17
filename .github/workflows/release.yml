@@ -26,8 +26,8 @@ jobs:
           KEYSTORE_ALIAS: ${{ secrets.KEYSTORE_ALIAS }}
           KEYSTORE_ALIAS_PASSWORD: ${{ secrets.KEYSTORE_ALIAS_PASSWORD }}
           FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
-          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
-          FIREBASE_TESTER_GROUPS: ${{ vars.FIREBASE_TESTER_GROUPS }}
+          FIREBASE_CREDENTIALS: ${{ secrets.FIREBASE_CREDENTIALS }}
+          FIREBASE_TESTER_GROUPS: ${{ secrets.FIREBASE_TESTER_GROUPS }}
         run: |
           set -euo pipefail
           for name in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEYSTORE_ALIAS KEYSTORE_ALIAS_PASSWORD; do
@@ -37,9 +37,9 @@ jobs:
             fi
           done
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-            for name in FIREBASE_APP_ID FIREBASE_SERVICE_ACCOUNT_JSON FIREBASE_TESTER_GROUPS; do
+            for name in FIREBASE_APP_ID FIREBASE_CREDENTIALS FIREBASE_TESTER_GROUPS; do
               if [[ -z "${!name}" ]]; then
-                echo "::error::Missing required Firebase input: $name"
+                echo "::error::Missing required Firebase secret: $name"
                 exit 1
               fi
             done
@@ -152,14 +152,14 @@ jobs:
         if: github.event_name == 'push'
         env:
           FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
-          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
-          FIREBASE_TESTER_GROUPS: ${{ vars.FIREBASE_TESTER_GROUPS }}
+          FIREBASE_CREDENTIALS: ${{ secrets.FIREBASE_CREDENTIALS }}
+          FIREBASE_TESTER_GROUPS: ${{ secrets.FIREBASE_TESTER_GROUPS }}
         run: |
           set -euo pipefail
           umask 077
           credentials="$(mktemp "$RUNNER_TEMP/firebase.XXXXXX")"
           trap 'rm -f -- "$credentials"' EXIT
-          printf '%s' "$FIREBASE_SERVICE_ACCOUNT_JSON" > "$credentials"
+          printf '%s' "$FIREBASE_CREDENTIALS" > "$credentials"
           export GOOGLE_APPLICATION_CREDENTIALS="$credentials"
           firebase appdistribution:distribute android/app/build/outputs/apk/release/app-release.apk \
             --app "$FIREBASE_APP_ID" \
